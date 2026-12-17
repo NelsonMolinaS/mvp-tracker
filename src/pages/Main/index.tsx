@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FormattedMessage } from 'react-intl';
 import dayjs from 'dayjs';
 
@@ -8,8 +8,12 @@ import { MvpsContainerFilter } from '@/components/MvpsContainerFilter';
 import { MvpCardSkeleton } from '@/components/Skeletons/MvpCardSkeleton';
 import { ModalEditMvp } from '@/modals';
 
+import {
+  RESPAWN_TIMER_SOON_THRESHOLD_MS,
+  STALE_RESPAWN_THRESHOLD_MS,
+} from '@/constants';
 import { sortBy } from '@/utils/sort';
-import { getMvpRespawnTime } from '@/utils';
+import { getMvpCooldownTime, getMvpRespawnTime } from '@/utils';
 
 import {
   Container,
@@ -21,8 +25,24 @@ import {
   StatusDot,
 } from './styles';
 
+function getActiveMvpTiming(mvp: IMvp, nowMs: number) {
+  const respawnMs = getMvpRespawnTime(mvp);
+  if (!mvp.deathTime || respawnMs === undefined) return null;
+
+  const cooldownMs = getMvpCooldownTime(mvp);
+  const windowMs =
+    cooldownMs !== undefined ? cooldownMs : RESPAWN_TIMER_SOON_THRESHOLD_MS;
+
+  const nextRespawnMs = dayjs(mvp.deathTime).add(respawnMs, 'ms').valueOf();
+  const windowEndMs = nextRespawnMs + windowMs;
+  const isStale = nowMs - windowEndMs > STALE_RESPAWN_THRESHOLD_MS;
+
+  return { nextRespawnMs, windowEndMs, isStale };
+}
+
 export function Main() {
   const { activeMvps, allMvps, editingMvp, isLoading } = useMvpsContext();
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [searchQuery, setSearchQuery] = useState<string>(
     sessionStorage.getItem('search') || ''
   );
@@ -35,6 +55,14 @@ export function Main() {
   const [reverseSort, setReverseSort] = useState<boolean>(
     sessionStorage.getItem('reverse') === 'true'
   );
+
+  // Periodically refresh current time so MVPs crossing the stale threshold move down automatically
+  useEffect(() => {
+    if (activeMvps.length === 0) return;
+    setNowMs(Date.now());
+    const interval = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(interval);
+  }, [activeMvps.length]);
 
   const allMvpsFilteredAndSorted = (
     searchQuery
@@ -51,13 +79,21 @@ export function Main() {
     : allMvpsFilteredAndSorted;
 
   const sortedActiveMvps = [...activeMvps].sort((a, b) => {
-    const respawnA = getMvpRespawnTime(a);
-    const respawnB = getMvpRespawnTime(b);
-    if (!a.deathTime || !respawnA) return 1;
-    if (!b.deathTime || !respawnB) return -1;
-    const timeA = dayjs(a.deathTime).add(respawnA, 'ms').valueOf();
-    const timeB = dayjs(b.deathTime).add(respawnB, 'ms').valueOf();
-    return timeA - timeB;
+    const timingA = getActiveMvpTiming(a, nowMs);
+    const timingB = getActiveMvpTiming(b, nowMs);
+    if (!timingA && !timingB) return 0;
+    if (!timingA) return 1;
+    if (!timingB) return -1;
+
+    if (timingA.isStale !== timingB.isStale) {
+      return timingA.isStale ? 1 : -1;
+    }
+
+    if (timingA.isStale) {
+      return timingB.windowEndMs - timingA.windowEndMs;
+    }
+
+    return timingA.nextRespawnMs - timingB.nextRespawnMs;
   });
 
   return (

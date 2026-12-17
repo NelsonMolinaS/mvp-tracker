@@ -79,7 +79,11 @@ export function ModalEditMvp() {
         <Name>{mvp.name}</Name>
 
         <SpriteWrapper>
-          <MvpSprite id={mvp.id} name={mvp.name} animated={animatedSprites} />
+          <MvpSprite
+            id={mvp.spriteId || mvp.id}
+            name={mvp.name}
+            animated={animatedSprites}
+          />
         </SpriteWrapper>
 
         <Question>

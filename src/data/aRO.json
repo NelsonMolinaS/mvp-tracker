@@ -1038,5 +1038,24 @@
       "baseExperience": 3000000,
       "jobExperience": 2000000
     }
+  },
+  {
+    "id": 3796,
+    "spriteId": 1779,
+    "dbname": "ILL_KTULLANUX",
+    "name": "Awakened Ktullanux",
+    "spawn": [
+      {
+        "mapname": "ice_d03_i",
+        "respawnTime": 10800000,
+        "cooldown": 600000
+      }
+    ],
+    "stats": {
+      "level": 135,
+      "health": 13521442,
+      "baseExperience": 2777284,
+      "jobExperience": 1937023
+    }
   }
 ]
